@@ -487,6 +487,10 @@ function renderHome() {
 
   const todayRecords = records.filter(r => r.date === today);
   const todaySpent = todayRecords.reduce((s, r) => s + r.amount, 0);
+  const monthPrefix = y + '-' + String(m).padStart(2, '0');
+  const monthSpent = records
+    .filter(r => typeof r.date === 'string' && r.date.slice(0, 7) === monthPrefix)
+    .reduce((s, r) => s + r.amount, 0);
 
   const budgetEl = document.getElementById('homeBudget');
   if (!monthBudget) {
@@ -502,7 +506,8 @@ function renderHome() {
         <div class="budget-item"><div class="label">当日已花费</div><div class="val">${formatMoney(todaySpent)}</div></div>
       </div>
       <div class="budget-row">
-        <div class="budget-item" style="grid-column:1/-1"><div class="label">当日剩余预算</div><div class="val ${remain<0?'negative':''}">${formatMoney(remain)}</div></div>
+        <div class="budget-item"><div class="label">当日剩余预算</div><div class="val ${remain<0?'negative':''}">${formatMoney(remain)}</div></div>
+        <div class="budget-item"><div class="label">当月剩余预算</div><div class="val ${monthBudget - rentBudget - monthSpent < 0 ? 'negative' : ''}">${formatMoney(monthBudget - rentBudget - monthSpent)}</div></div>
       </div>
     </div>`;
   }
