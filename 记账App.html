@@ -64,6 +64,7 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
 .record-item:last-child{border-bottom:none}
 .record-cat{font-size:14px;font-weight:500;flex:1}
 .record-time{font-size:11px;color:var(--muted)}
+.record-note{font-size:12px;color:var(--muted);font-weight:400;margin-top:3px;white-space:pre-wrap;overflow-wrap:anywhere}
 .record-amount{font-family:var(--mono);font-size:15px;font-weight:500;color:var(--expense);white-space:nowrap}
 .record-actions{display:flex;gap:4px;flex-shrink:0}
 .record-action-btn{border:0;border-radius:6px;background:var(--bg);color:var(--sub);font-size:11px;font-family:var(--font);padding:5px 7px;cursor:pointer}
@@ -186,6 +187,8 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
       </div>
       <div class="form-label">日期</div>
       <input class="form-input" id="addDate" type="date">
+      <div class="form-label" style="margin-top:16px">备注（可选）</div>
+      <textarea class="form-input" id="addNote" rows="3" maxlength="200" placeholder="例如：和同事午餐"></textarea>
       <div class="cat-section-title">选择类别</div>
       <div class="cat-grid" id="addCatGrid"></div>
       <button class="save-btn" id="saveRecordBtn" onclick="saveRecord()">保存</button>
@@ -378,6 +381,9 @@ function formatRecordMoney(record) {
   if (!Number.isFinite(Number(record.cnyAmount))) return sgd;
   return `${sgd}<span class="money-cny">（≈ ¥${Number(record.cnyAmount).toFixed(2)}）</span>`;
 }
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
 function loadCachedExchangeRate() {
   try {
     const cached = JSON.parse(localStorage.getItem(SK_EXCHANGE_RATE) || 'null');
@@ -512,7 +518,7 @@ function renderHome() {
     const sorted = [...todayRecords].sort((a, b) => b.created - a.created);
     listEl.innerHTML = '<div class="record-card">' + sorted.map(r =>
       `<div class="record-item">
-        <div class="record-cat">${r.category}</div>
+        <div class="record-cat">${escapeHtml(r.category)}${r.note ? `<div class="record-note">${escapeHtml(r.note)}</div>` : ''}</div>
         <div class="record-time">${new Date(r.created).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</div>
         <div class="record-amount">-${formatRecordMoney(r)}</div>
         <div class="record-actions">
@@ -582,7 +588,7 @@ function renderExportRecordList(selected) {
   if (selected.length === 0) { list.innerHTML = ''; return; }
   list.innerHTML = '<div class="record-card">' + selected.map(record =>
     `<div class="record-item">
-      <div class="record-cat">${record.category}<div class="record-time">${record.date} ${new Date(record.created).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</div></div>
+      <div class="record-cat">${escapeHtml(record.category)}${record.note ? `<div class="record-note">${escapeHtml(record.note)}</div>` : ''}<div class="record-time">${record.date} ${new Date(record.created).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</div></div>
       <div class="record-amount">-${formatRecordMoney(record)}</div>
       <div class="record-actions">
         <button class="record-action-btn" onclick="startEditRecord('${record.id}')">修改</button>
@@ -603,11 +609,12 @@ function exportRecords() {
   const selected = getExportRecords();
   if (!selected) { toast('请选择有效的日期范围'); return; }
   if (selected.length === 0) { toast('该时间范围内没有账单'); return; }
-  const headers = ['日期', '时间', '类别', '金额（SGD）', '等值人民币（CNY）'];
+  const headers = ['日期', '时间', '类别', '备注', '金额（SGD）', '等值人民币（CNY）'];
   const rows = selected.map(record => [
     record.date,
     new Date(record.created).toLocaleTimeString('zh-CN', {hour:'2-digit', minute:'2-digit'}),
     record.category,
+    record.note || '',
     Number(record.amount).toFixed(2),
     Number.isFinite(Number(record.cnyAmount)) ? Number(record.cnyAmount).toFixed(2) : ''
   ]);
@@ -693,6 +700,7 @@ function renderAddPage() {
   document.getElementById('saveRecordBtn').textContent = editingRecord ? '保存修改' : '保存';
   document.getElementById('addAmount').value = editingRecord ? editingRecord.amount : '';
   document.getElementById('addDate').value = editingRecord ? editingRecord.date : todayStr();
+  document.getElementById('addNote').value = editingRecord ? (editingRecord.note || '') : '';
   selectedCat = '';
   const grid = document.getElementById('addCatGrid');
   grid.innerHTML = categories.map(c =>
@@ -711,13 +719,14 @@ function pickCat(el, name) {
 function saveRecord() {
   const amount = parseFloat(document.getElementById('addAmount').value);
   const recordDate = document.getElementById('addDate').value;
+  const note = document.getElementById('addNote').value.trim().slice(0, 200);
   if (!amount || amount <= 0) { toast('请输入有效金额'); return; }
   if (!recordDate) { toast('请选择日期'); return; }
   if (!selectedCat) { toast('请选择类别'); return; }
   if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) { toast('汇率尚未获取，请稍后再保存'); return; }
   const roundedAmount = Math.round(amount * 100) / 100;
   const savedAt = Date.now();
-  const recordData = { amount: roundedAmount, category: selectedCat, date: recordDate, exchangeRate, cnyAmount: Math.round(roundedAmount * exchangeRate * 100) / 100, exchangeRateSavedAt: savedAt };
+  const recordData = { amount: roundedAmount, category: selectedCat, date: recordDate, note, exchangeRate, cnyAmount: Math.round(roundedAmount * exchangeRate * 100) / 100, exchangeRateSavedAt: savedAt };
   if (editingRecordId) {
     const index = records.findIndex(record => record.id === editingRecordId);
     if (index < 0) { toast('找不到要修改的记录'); editingRecordId = null; goPage('home'); return; }
