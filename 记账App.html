@@ -184,6 +184,8 @@ html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--t
         <div class="form-label">金额（SGD）</div>
         <input id="addAmount" type="number" inputmode="decimal" placeholder="0.00" step="0.01">
       </div>
+      <div class="form-label">日期</div>
+      <input class="form-input" id="addDate" type="date">
       <div class="cat-section-title">选择类别</div>
       <div class="cat-grid" id="addCatGrid"></div>
       <button class="save-btn" id="saveRecordBtn" onclick="saveRecord()">保存</button>
@@ -274,7 +276,7 @@ const SK_EXCHANGE_RATE = 'jz_exchange_rate';
 const SK_LAST_BACKUP = 'jz_last_backup_at';
 const DEFAULT_CATS = ['交通','吃饭','房租','日用品'];
 const CURRENCY_CODE = 'SGD';
-const EXCHANGE_RATE_CACHE_MS = 24 * 60 * 60 * 1000;
+const EXCHANGE_RATE_CACHE_MS = 12 * 60 * 60 * 1000;
 const CURRENT_RATE_SOURCE = '公开汇率 API';
 const RATE_ENDPOINTS = [
   { url: 'https://open.er-api.com/v6/latest/SGD', source: CURRENT_RATE_SOURCE }
@@ -690,6 +692,7 @@ function renderAddPage() {
   document.getElementById('addPageTitle').textContent = editingRecord ? '修改记录' : '记一笔';
   document.getElementById('saveRecordBtn').textContent = editingRecord ? '保存修改' : '保存';
   document.getElementById('addAmount').value = editingRecord ? editingRecord.amount : '';
+  document.getElementById('addDate').value = editingRecord ? editingRecord.date : todayStr();
   selectedCat = '';
   const grid = document.getElementById('addCatGrid');
   grid.innerHTML = categories.map(c =>
@@ -707,12 +710,14 @@ function pickCat(el, name) {
 
 function saveRecord() {
   const amount = parseFloat(document.getElementById('addAmount').value);
+  const recordDate = document.getElementById('addDate').value;
   if (!amount || amount <= 0) { toast('请输入有效金额'); return; }
+  if (!recordDate) { toast('请选择日期'); return; }
   if (!selectedCat) { toast('请选择类别'); return; }
   if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) { toast('汇率尚未获取，请稍后再保存'); return; }
   const roundedAmount = Math.round(amount * 100) / 100;
   const savedAt = Date.now();
-  const recordData = { amount: roundedAmount, category: selectedCat, exchangeRate, cnyAmount: Math.round(roundedAmount * exchangeRate * 100) / 100, exchangeRateSavedAt: savedAt };
+  const recordData = { amount: roundedAmount, category: selectedCat, date: recordDate, exchangeRate, cnyAmount: Math.round(roundedAmount * exchangeRate * 100) / 100, exchangeRateSavedAt: savedAt };
   if (editingRecordId) {
     const index = records.findIndex(record => record.id === editingRecordId);
     if (index < 0) { toast('找不到要修改的记录'); editingRecordId = null; goPage('home'); return; }
@@ -729,7 +734,6 @@ function saveRecord() {
     records.push({
       id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
       ...recordData,
-      date: todayStr(),
       created: savedAt
     });
     if (!save()) {

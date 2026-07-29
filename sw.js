@@ -1,4 +1,4 @@
-const CACHE_NAME = 'jz-app-v6';
+const CACHE_NAME = 'jz-app-v8';
 const ASSETS = [
   './记账App.html',
   './manifest.json'
